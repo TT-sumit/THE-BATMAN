@@ -6,6 +6,8 @@ const BOTTOM_IMAGES = [         // Bottom layers — rotated every 1 minute
   "/assets/aistudio/Gotham_Noir__The_Batman_Poster-2_1b2cd91c.png",
   "/assets/aistudio/Rain-Soaked_Batman-Inspired_Portrait-1_b2f2705d.png",
   "/assets/aistudio/Brooding_Hero_in_The_Batman_Poster_6e241ea7.png",
+  "/assets/aistudio/Gotham_s_Dark_Knight_Portrait_4db6f7d9.png",
+  "/assets/aistudio/Gotham_Rider__The_Batman_Poster_b66f77e3.png",
 ];
 const ROTATE_INTERVAL_MS = 60 * 1000; // 1 minute
 const CROSSFADE_MS       = 800;       // smooth fade duration between photos
@@ -36,10 +38,84 @@ const CROSSFADE_MS       = 800;       // smooth fade duration between photos
   let botLoaded = false;
   let started   = false;
 
+  const STORAGE_KEY = 'batmanRevealDeck';
+  let memoryDeck = { queue: [], lastIdx: -1, total: BOTTOM_IMAGES.length };
+
+  function buildShuffledDeck(count, avoidFirst) {
+    const deck = [];
+    for (let i = 0; i < count; i++) deck.push(i);
+    for (let i = deck.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = deck[i];
+      deck[i] = deck[j];
+      deck[j] = tmp;
+    }
+    if (deck.length > 1 && deck[0] === avoidFirst) {
+      const swapWith = 1 + Math.floor(Math.random() * (deck.length - 1));
+      const tmp = deck[0];
+      deck[0] = deck[swapWith];
+      deck[swapWith] = tmp;
+    }
+    return deck;
+  }
+
+  function loadDeckState() {
+    const count = BOTTOM_IMAGES.length;
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (
+          parsed &&
+          parsed.total === count &&
+          Array.isArray(parsed.queue) &&
+          typeof parsed.lastIdx === 'number'
+        ) {
+          const validQueue = parsed.queue.filter(
+            n => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < count
+          );
+          memoryDeck = { queue: validQueue, lastIdx: parsed.lastIdx, total: count };
+          return memoryDeck;
+        }
+      }
+    } catch {}
+    return memoryDeck;
+  }
+
+  function saveDeckState(state) {
+    memoryDeck = state;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {}
+  }
+
+  function drawNextIndex(isLoadedFn) {
+    const count = BOTTOM_IMAGES.length;
+    if (count === 0) return 0;
+    const state = loadDeckState();
+    if (state.total !== count || state.queue.length === 0) {
+      state.queue = buildShuffledDeck(count, state.lastIdx);
+      state.total = count;
+    }
+    const candidate = state.queue[0];
+    if (isLoadedFn && !isLoadedFn(candidate)) {
+      return -1;
+    }
+    state.queue.shift();
+    state.lastIdx = candidate;
+    saveDeckState(state);
+    return candidate;
+  }
+
+  const startIdx = drawNextIndex();
+  let currentBotIdx  = startIdx;
+  let nextBotIdx     = startIdx;
+  let crossfadeStart = 0;
+
   const botImages = BOTTOM_IMAGES.map((src, idx) => {
     const img = new Image();
     img.onload = () => {
-      if (!botLoaded && idx === 0) {
+      if (!botLoaded && idx === startIdx) {
         botLoaded = true;
         tryStart();
       }
@@ -49,10 +125,6 @@ const CROSSFADE_MS       = 800;       // smooth fade duration between photos
     return img;
   });
 
-  let currentBotIdx  = 0;
-  let nextBotIdx     = 0;
-  let crossfadeStart = 0;
-
   imgTop.onload  = () => { topLoaded = true; tryStart(); };
   imgTop.onerror = () => console.error('Could not load top image: ' + IMAGE_TOP);
   imgTop.src = IMAGE_TOP;
@@ -60,9 +132,11 @@ const CROSSFADE_MS       = 800;       // smooth fade duration between photos
   function scheduleRotation() {
     if (botImages.length < 2) return;
     setInterval(() => {
-      const candidate = (currentBotIdx + 1) % botImages.length;
-      const nextImg = botImages[candidate];
-      if (!nextImg || !nextImg.complete || nextImg.naturalWidth === 0) return;
+      const candidate = drawNextIndex(idx => {
+        const img = botImages[idx];
+        return Boolean(img && img.complete && img.naturalWidth > 0);
+      });
+      if (candidate < 0) return;
       nextBotIdx = candidate;
       crossfadeStart = Date.now();
     }, ROTATE_INTERVAL_MS);
