@@ -1,6 +1,14 @@
 /* IMAGES HERE */
-const IMAGE_TOP    = "img1.png";   // Top layer — always visible (mask)
-const IMAGE_BOTTOM = "/assets/aistudio/Man_in_Buttoned_Suit_with_Batman_Background_4163eb79.png";   // Bottom layer — revealed by snake trail
+const IMAGE_TOP = "img1.png";   // Top layer — always visible (mask)
+const BOTTOM_IMAGES = [         // Bottom layers — rotated every 1 minute
+  "/assets/aistudio/Man_in_Buttoned_Suit_with_Batman_Background_4163eb79.png",
+  "/assets/aistudio/Suits__Shadows_and_Batman_Text_d926a403.png",
+  "/assets/aistudio/Gotham_Noir__The_Batman_Poster-2_1b2cd91c.png",
+  "/assets/aistudio/Rain-Soaked_Batman-Inspired_Portrait-1_b2f2705d.png",
+  "/assets/aistudio/Brooding_Hero_in_The_Batman_Poster_6e241ea7.png",
+];
+const ROTATE_INTERVAL_MS = 60 * 1000; // 1 minute
+const CROSSFADE_MS       = 800;       // smooth fade duration between photos
 
 
 (function () {
@@ -24,29 +32,61 @@ const IMAGE_BOTTOM = "/assets/aistudio/Man_in_Buttoned_Suit_with_Batman_Backgrou
 
  
   const imgTop = new Image();
-  const imgBot = new Image();
   let topLoaded = false;
   let botLoaded = false;
+  let started   = false;
+
+  const botImages = BOTTOM_IMAGES.map((src, idx) => {
+    const img = new Image();
+    img.onload = () => {
+      if (!botLoaded && idx === 0) {
+        botLoaded = true;
+        tryStart();
+      }
+    };
+    img.onerror = () => console.error('Could not load bottom image: ' + src);
+    img.src = src;
+    return img;
+  });
+
+  let currentBotIdx  = 0;
+  let nextBotIdx     = 0;
+  let crossfadeStart = 0;
 
   imgTop.onload  = () => { topLoaded = true; tryStart(); };
-  imgBot.onload  = () => { botLoaded = true; tryStart(); };
-  imgTop.onerror = () => console.error('Could not load top image: '    + IMAGE_TOP);
-  imgBot.onerror = () => console.error('Could not load bottom image: ' + IMAGE_BOTTOM);
-
+  imgTop.onerror = () => console.error('Could not load top image: ' + IMAGE_TOP);
   imgTop.src = IMAGE_TOP;
-  imgBot.src = IMAGE_BOTTOM;
+
+  function scheduleRotation() {
+    if (botImages.length < 2) return;
+    setInterval(() => {
+      const candidate = (currentBotIdx + 1) % botImages.length;
+      const nextImg = botImages[candidate];
+      if (!nextImg || !nextImg.complete || nextImg.naturalWidth === 0) return;
+      nextBotIdx = candidate;
+      crossfadeStart = Date.now();
+    }, ROTATE_INTERVAL_MS);
+  }
 
   function tryStart() {
-    if (topLoaded && botLoaded) { resize(); loop(); }
+    if (!started && topLoaded && botLoaded) {
+      started = true;
+      resize();
+      scheduleRotation();
+      loop();
+    }
   }
 
   /* RESIZE */
   function resize() {
-    W = canvas.width  = window.innerWidth;
-    H = canvas.height = window.innerHeight;
+    const nextW = window.innerWidth  || canvas.clientWidth  || document.documentElement.clientWidth  || 0;
+    const nextH = window.innerHeight || canvas.clientHeight || document.documentElement.clientHeight || 0;
+    W = canvas.width  = nextW;
+    H = canvas.height = nextH;
   }
   window.addEventListener('resize', () => {
     resize();
+    if (!started) return;
     cancelAnimationFrame(rafId);
     loop();
   });
@@ -54,6 +94,9 @@ const IMAGE_BOTTOM = "/assets/aistudio/Man_in_Buttoned_Suit_with_Batman_Backgrou
   /* COVER-FIT  */
   
   function drawCover(c, img, alignY = 0.5) {
+    if (!img || !img.complete || img.naturalWidth === 0 || img.naturalHeight === 0 || W <= 0 || H <= 0) {
+      return;
+    }
     const ir = img.naturalWidth / img.naturalHeight;
     const cr = W / H;
     let sw, sh, sx, sy;
@@ -171,6 +214,10 @@ const IMAGE_BOTTOM = "/assets/aistudio/Man_in_Buttoned_Suit_with_Batman_Backgrou
 
   /*  MAIN RENDER  */
   function render() {
+    if (W <= 0 || H <= 0) {
+      resize();
+      if (W <= 0 || H <= 0) return;
+    }
     const now = Date.now();
 
     // Remove expired trail points
@@ -186,8 +233,18 @@ const IMAGE_BOTTOM = "/assets/aistudio/Man_in_Buttoned_Suit_with_Batman_Backgrou
 
     ctx.clearRect(0, 0, W, H);
 
-    // Layer 1 — bottom image 
-    drawCover(ctx, imgBot, 0.5);
+    // Layer 1 — bottom image (with smooth crossfade during 1-minute rotation)
+    drawCover(ctx, botImages[currentBotIdx], 0.5);
+    if (nextBotIdx !== currentBotIdx) {
+      const progress = Math.min(1, (now - crossfadeStart) / CROSSFADE_MS);
+      ctx.save();
+      ctx.globalAlpha = progress;
+      drawCover(ctx, botImages[nextBotIdx], 0.5);
+      ctx.restore();
+      if (progress >= 1) {
+        currentBotIdx = nextBotIdx;
+      }
+    }
     ctx.fillStyle = 'rgba(6,4,10,0.30)';
     ctx.fillRect(0, 0, W, H);
 
