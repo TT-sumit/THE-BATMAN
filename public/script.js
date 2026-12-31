@@ -1,5 +1,7 @@
 /* IMAGES HERE */
-const IMAGE_TOP = "img1.png";   // Top layer — always visible (mask)
+const TOP_IMAGES = [            // Top layers (mask) — rotated every 1 minute
+  "img1.png",
+];
 const BOTTOM_IMAGES = [         // Bottom layers — rotated every 1 minute
   "/assets/aistudio/Man_in_Buttoned_Suit_with_Batman_Background_4163eb79.png",
   "/assets/aistudio/Suits__Shadows_and_Batman_Text_d926a403.png",
@@ -8,6 +10,8 @@ const BOTTOM_IMAGES = [         // Bottom layers — rotated every 1 minute
   "/assets/aistudio/Brooding_Hero_in_The_Batman_Poster_6e241ea7.png",
   "/assets/aistudio/Gotham_s_Dark_Knight_Portrait_4db6f7d9.png",
   "/assets/aistudio/Gotham_Rider__The_Batman_Poster_b66f77e3.png",
+  "/assets/aistudio/Batman_Shadow__The_Dark_Knight_Poster_7011f155.png",
+  "/assets/aistudio/Gritty_Batman_Noir_Poster_in_Gotham_0164fa5c.png",
 ];
 const ROTATE_INTERVAL_MS = 60 * 1000; // 1 minute
 const CROSSFADE_MS       = 800;       // smooth fade duration between photos
@@ -33,13 +37,9 @@ const CROSSFADE_MS       = 800;       // smooth fade duration between photos
   let globalAlpha  = 1;    // master opacity of the entire trail mask
 
  
-  const imgTop = new Image();
   let topLoaded = false;
   let botLoaded = false;
   let started   = false;
-
-  const STORAGE_KEY = 'batmanRevealDeck';
-  let memoryDeck = { queue: [], lastIdx: -1, total: BOTTOM_IMAGES.length };
 
   function buildShuffledDeck(count, avoidFirst) {
     const deck = [];
@@ -59,63 +59,86 @@ const CROSSFADE_MS       = 800;       // smooth fade duration between photos
     return deck;
   }
 
-  function loadDeckState() {
-    const count = BOTTOM_IMAGES.length;
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (
-          parsed &&
-          parsed.total === count &&
-          Array.isArray(parsed.queue) &&
-          typeof parsed.lastIdx === 'number'
-        ) {
-          const validQueue = parsed.queue.filter(
-            n => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < count
-          );
-          memoryDeck = { queue: validQueue, lastIdx: parsed.lastIdx, total: count };
-          return memoryDeck;
+  function createShuffleDeck(storageKey, count) {
+    let memoryDeck = { queue: [], lastIdx: -1, total: count };
+
+    function load() {
+      try {
+        const raw = localStorage.getItem(storageKey);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (
+            parsed &&
+            parsed.total === count &&
+            Array.isArray(parsed.queue) &&
+            typeof parsed.lastIdx === 'number'
+          ) {
+            const validQueue = parsed.queue.filter(
+              n => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < count
+            );
+            memoryDeck = { queue: validQueue, lastIdx: parsed.lastIdx, total: count };
+            return memoryDeck;
+          }
         }
+      } catch {}
+      return memoryDeck;
+    }
+
+    function save(state) {
+      memoryDeck = state;
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(state));
+      } catch {}
+    }
+
+    return function drawNext(isLoadedFn) {
+      if (count === 0) return 0;
+      const state = load();
+      if (state.total !== count || state.queue.length === 0) {
+        state.queue = buildShuffledDeck(count, state.lastIdx);
+        state.total = count;
       }
-    } catch {}
-    return memoryDeck;
+      const candidate = state.queue[0];
+      if (isLoadedFn && !isLoadedFn(candidate)) {
+        return -1;
+      }
+      state.queue.shift();
+      state.lastIdx = candidate;
+      save(state);
+      return candidate;
+    };
   }
 
-  function saveDeckState(state) {
-    memoryDeck = state;
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch {}
-  }
+  const drawNextTop = createShuffleDeck('batmanTopDeck', TOP_IMAGES.length);
+  const drawNextBot = createShuffleDeck('batmanRevealDeck', BOTTOM_IMAGES.length);
 
-  function drawNextIndex(isLoadedFn) {
-    const count = BOTTOM_IMAGES.length;
-    if (count === 0) return 0;
-    const state = loadDeckState();
-    if (state.total !== count || state.queue.length === 0) {
-      state.queue = buildShuffledDeck(count, state.lastIdx);
-      state.total = count;
-    }
-    const candidate = state.queue[0];
-    if (isLoadedFn && !isLoadedFn(candidate)) {
-      return -1;
-    }
-    state.queue.shift();
-    state.lastIdx = candidate;
-    saveDeckState(state);
-    return candidate;
-  }
+  const startTopIdx    = drawNextTop();
+  let currentTopIdx    = startTopIdx;
+  let nextTopIdx       = startTopIdx;
+  let topFadeStart     = 0;
 
-  const startIdx = drawNextIndex();
-  let currentBotIdx  = startIdx;
-  let nextBotIdx     = startIdx;
-  let crossfadeStart = 0;
+  const startBotIdx    = drawNextBot();
+  let currentBotIdx    = startBotIdx;
+  let nextBotIdx       = startBotIdx;
+  let crossfadeStart   = 0;
+
+  const topImages = TOP_IMAGES.map((src, idx) => {
+    const img = new Image();
+    img.onload = () => {
+      if (!topLoaded && idx === startTopIdx) {
+        topLoaded = true;
+        tryStart();
+      }
+    };
+    img.onerror = () => console.error('Could not load top image: ' + src);
+    img.src = src;
+    return img;
+  });
 
   const botImages = BOTTOM_IMAGES.map((src, idx) => {
     const img = new Image();
     img.onload = () => {
-      if (!botLoaded && idx === startIdx) {
+      if (!botLoaded && idx === startBotIdx) {
         botLoaded = true;
         tryStart();
       }
@@ -125,20 +148,28 @@ const CROSSFADE_MS       = 800;       // smooth fade duration between photos
     return img;
   });
 
-  imgTop.onload  = () => { topLoaded = true; tryStart(); };
-  imgTop.onerror = () => console.error('Could not load top image: ' + IMAGE_TOP);
-  imgTop.src = IMAGE_TOP;
+  function isReady(img) {
+    return Boolean(img && img.complete && img.naturalWidth > 0);
+  }
 
   function scheduleRotation() {
-    if (botImages.length < 2) return;
+    if (topImages.length < 2 && botImages.length < 2) return;
     setInterval(() => {
-      const candidate = drawNextIndex(idx => {
-        const img = botImages[idx];
-        return Boolean(img && img.complete && img.naturalWidth > 0);
-      });
-      if (candidate < 0) return;
-      nextBotIdx = candidate;
-      crossfadeStart = Date.now();
+      const now = Date.now();
+      if (topImages.length >= 2) {
+        const candidateTop = drawNextTop(idx => isReady(topImages[idx]));
+        if (candidateTop >= 0) {
+          nextTopIdx = candidateTop;
+          topFadeStart = now;
+        }
+      }
+      if (botImages.length >= 2) {
+        const candidateBot = drawNextBot(idx => isReady(botImages[idx]));
+        if (candidateBot >= 0) {
+          nextBotIdx = candidateBot;
+          crossfadeStart = now;
+        }
+      }
     }, ROTATE_INTERVAL_MS);
   }
 
@@ -328,12 +359,22 @@ const CROSSFADE_MS       = 800;       // smooth fade duration between photos
     }
 
     // Layer 3 — top image with snake trail erased out of it
-    //   a) Drawing top image onto an offscreen canvas
+    //   a) Drawing top image onto an offscreen canvas (with smooth crossfade during rotation)
     const offTop   = document.createElement('canvas');
     offTop.width   = W;
     offTop.height  = H;
     const ctxTop   = offTop.getContext('2d');
-    drawCover(ctxTop, imgTop, 0.5);
+    drawCover(ctxTop, topImages[currentTopIdx], 0.5);
+    if (nextTopIdx !== currentTopIdx) {
+      const topProgress = Math.min(1, (now - topFadeStart) / CROSSFADE_MS);
+      ctxTop.save();
+      ctxTop.globalAlpha = topProgress;
+      drawCover(ctxTop, topImages[nextTopIdx], 0.5);
+      ctxTop.restore();
+      if (topProgress >= 1) {
+        currentTopIdx = nextTopIdx;
+      }
+    }
 
     //   b) Applied the snake mask using destination-out (punches holes in the top image)
     const offMasked   = document.createElement('canvas');
