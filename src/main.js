@@ -495,15 +495,48 @@ function initHeroCanvas() {
 
   window.addEventListener('mousemove', (e) => addPoint(e.clientX, e.clientY));
   document.body.addEventListener('mouseleave', () => { mouse = null; });
+  function isInteractiveTarget(target) {
+    return target instanceof Element && Boolean(target.closest('a, button'));
+  }
+
+  let touchStartedOnInteractive = false;
+
   window.addEventListener('touchstart', (e) => {
-    const touch = e.touches[0];
-    if (touch) addPoint(touch.clientX, touch.clientY);
+    if (e.touches.length === 1) {
+      touchStartedOnInteractive = isInteractiveTarget(e.target);
+      if (!touchStartedOnInteractive) {
+        const touch = e.touches[0];
+        addPoint(touch.clientX, touch.clientY);
+      }
+    } else {
+      touchStartedOnInteractive = false;
+      mouse = null;
+    }
   }, { passive: true });
+
   window.addEventListener('touchmove', (e) => {
-    const touch = e.touches[0];
-    if (touch) addPoint(touch.clientX, touch.clientY);
-  }, { passive: true });
-  window.addEventListener('touchend', () => { mouse = null; });
+    // 1 finger: unmask the reveal layer without scrolling the page
+    if (e.touches.length === 1 && !touchStartedOnInteractive) {
+      if (e.cancelable) e.preventDefault();
+      const touch = e.touches[0];
+      addPoint(touch.clientX, touch.clientY);
+    } else if (e.touches.length >= 2) {
+      // 2+ fingers: allow native browser scrolling
+      mouse = null;
+    }
+  }, { passive: false });
+
+  window.addEventListener('touchend', (e) => {
+    if (e.touches.length === 0) {
+      touchStartedOnInteractive = false;
+      mouse = null;
+    }
+  });
+
+  window.addEventListener('touchcancel', () => {
+    touchStartedOnInteractive = false;
+    mouse = null;
+  });
 
   /* Prioritize active top and bottom images first for fast initial paint */
   loadSingleImage(topImages, topCaches, startTopIdx, TOP_IMAGES[startTopIdx], ROTATION_CONFIG.blackColor, true, () => {

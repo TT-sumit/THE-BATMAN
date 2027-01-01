@@ -451,6 +451,10 @@ nav {
 
 /* Responsive: Mobile */
 @media (max-width: 820px) {
+  html, body {
+    overscroll-behavior-y: contain;
+  }
+
   nav {
     padding: 16px 20px;
     flex-wrap: wrap;
@@ -501,6 +505,8 @@ nav {
     padding: 108px 22px 88px;
     gap: 36px;
     overflow-x: clip;
+    -webkit-user-select: none;
+    user-select: none;
   }
 
   .col-left {
