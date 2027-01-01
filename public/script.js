@@ -1,20 +1,20 @@
 /* IMAGES HERE */
-const TOP_IMAGES = [            // Top layers (mask) — rotated every 1 minute
-  "img1.png",
+const TOP_IMAGES = [            // Top layer (Batman mask)
+  "/images/batman/batman-full-mask.png",
 ];
-const BOTTOM_IMAGES = [         // Bottom layers — rotated every 1 minute
-  "/assets/aistudio/Man_in_Buttoned_Suit_with_Batman_Background_4163eb79.png",
-  "/assets/aistudio/Suits__Shadows_and_Batman_Text_d926a403.png",
-  "/assets/aistudio/Gotham_Noir__The_Batman_Poster-2_1b2cd91c.png",
-  "/assets/aistudio/Rain-Soaked_Batman-Inspired_Portrait-1_b2f2705d.png",
-  "/assets/aistudio/Brooding_Hero_in_The_Batman_Poster_6e241ea7.png",
-  "/assets/aistudio/Gotham_s_Dark_Knight_Portrait_4db6f7d9.png",
-  "/assets/aistudio/Gotham_Rider__The_Batman_Poster_b66f77e3.png",
-  "/assets/aistudio/Batman_Shadow__The_Dark_Knight_Poster_7011f155.png",
-  "/assets/aistudio/Gritty_Batman_Noir_Poster_in_Gotham_0164fa5c.png",
+const BOTTOM_IMAGES = [         // Bottom layers (your portraits) — rotated every 1 minute
+  "/images/mine/suit-red-tie-glasses.png",
+  "/images/mine/suit-adjusting-tie.png",
+  "/images/mine/noir-trenchcoat-cowl.png",
+  "/images/mine/rain-trenchcoat-batpin.png",
+  "/images/mine/armchair-turtleneck.png",
+  "/images/mine/dark-knight-rooftop.png",
+  "/images/mine/gotham-motorcycle-rider.png",
+  "/images/mine/walking-bat-shadow.png",
+  "/images/mine/stormy-sky-batsignal.png",
 ];
 const ROTATE_INTERVAL_MS = 60 * 1000; // 1 minute
-const CROSSFADE_MS       = 800;       // smooth fade duration between photos
+const CROSSFADE_MS       = 1600;      // smooth cinematic crossfade duration
 
 
 (function () {
@@ -122,50 +122,66 @@ const CROSSFADE_MS       = 800;       // smooth fade duration between photos
   let nextBotIdx       = startBotIdx;
   let crossfadeStart   = 0;
 
-  const topImages = TOP_IMAGES.map((src, idx) => {
+  function easeInOutSine(t) {
+    return -(Math.cos(Math.PI * t) - 1) / 2;
+  }
+
+  function preloadImage(src, onFirstReady) {
     const img = new Image();
+    img.decoding = 'async';
+    img.dataset.decoded = '0';
     img.onload = () => {
+      const markReady = () => {
+        img.dataset.decoded = '1';
+        if (onFirstReady) onFirstReady();
+      };
+      if (typeof img.decode === 'function') {
+        img.decode().then(markReady).catch(markReady);
+      } else {
+        markReady();
+      }
+    };
+    img.onerror = () => console.error('Could not load image: ' + src);
+    img.src = src;
+    return img;
+  }
+
+  const topImages = TOP_IMAGES.map((src, idx) =>
+    preloadImage(src, () => {
       if (!topLoaded && idx === startTopIdx) {
         topLoaded = true;
         tryStart();
       }
-    };
-    img.onerror = () => console.error('Could not load top image: ' + src);
-    img.src = src;
-    return img;
-  });
+    })
+  );
 
-  const botImages = BOTTOM_IMAGES.map((src, idx) => {
-    const img = new Image();
-    img.onload = () => {
+  const botImages = BOTTOM_IMAGES.map((src, idx) =>
+    preloadImage(src, () => {
       if (!botLoaded && idx === startBotIdx) {
         botLoaded = true;
         tryStart();
       }
-    };
-    img.onerror = () => console.error('Could not load bottom image: ' + src);
-    img.src = src;
-    return img;
-  });
+    })
+  );
 
   function isReady(img) {
-    return Boolean(img && img.complete && img.naturalWidth > 0);
+    return Boolean(img && img.complete && img.naturalWidth > 0 && img.dataset.decoded === '1');
   }
 
   function scheduleRotation() {
     if (topImages.length < 2 && botImages.length < 2) return;
     setInterval(() => {
-      const now = Date.now();
-      if (topImages.length >= 2) {
+      const now = performance.now();
+      if (topImages.length >= 2 && nextTopIdx === currentTopIdx) {
         const candidateTop = drawNextTop(idx => isReady(topImages[idx]));
-        if (candidateTop >= 0) {
+        if (candidateTop >= 0 && candidateTop !== currentTopIdx) {
           nextTopIdx = candidateTop;
           topFadeStart = now;
         }
       }
-      if (botImages.length >= 2) {
+      if (botImages.length >= 2 && nextBotIdx === currentBotIdx) {
         const candidateBot = drawNextBot(idx => isReady(botImages[idx]));
-        if (candidateBot >= 0) {
+        if (candidateBot >= 0 && candidateBot !== currentBotIdx) {
           nextBotIdx = candidateBot;
           crossfadeStart = now;
         }
@@ -182,12 +198,30 @@ const CROSSFADE_MS       = 800;       // smooth fade duration between photos
     }
   }
 
+  /* REUSABLE OFFSCREEN CANVASES (prevents GC hitches during fades) */
+  const offTop    = document.createElement('canvas');
+  const ctxTop    = offTop.getContext('2d');
+  const offMasked = document.createElement('canvas');
+  const ctxMasked = offMasked.getContext('2d');
+  const offMask   = document.createElement('canvas');
+  const ctxMask   = offMask.getContext('2d');
+
+  function syncOffscreenSize(w, h) {
+    if (offTop.width !== w || offTop.height !== h) {
+      offTop.width = offMasked.width = offMask.width = w;
+      offTop.height = offMasked.height = offMask.height = h;
+    }
+  }
+
   /* RESIZE */
   function resize() {
     const nextW = window.innerWidth  || canvas.clientWidth  || document.documentElement.clientWidth  || 0;
     const nextH = window.innerHeight || canvas.clientHeight || document.documentElement.clientHeight || 0;
     W = canvas.width  = nextW;
     H = canvas.height = nextH;
+    if (W > 0 && H > 0) {
+      syncOffscreenSize(W, H);
+    }
   }
   window.addEventListener('resize', () => {
     resize();
@@ -223,17 +257,31 @@ const CROSSFADE_MS       = 800;       // smooth fade duration between photos
     c.drawImage(img, sx, sy, sw, sh, 0, 0, W, H);
   }
 
+  /* SMOOTH CROSSFADE HELPER */
+  function drawLayerWithFade(targetCtx, images, currentIdx, nextIdx, fadeStart, perfNow) {
+    drawCover(targetCtx, images[currentIdx], 0.5);
+    if (nextIdx === currentIdx) return currentIdx;
+
+    const rawProgress = Math.min(1, Math.max(0, (perfNow - fadeStart) / CROSSFADE_MS));
+    const eased = easeInOutSine(rawProgress);
+
+    targetCtx.save();
+    targetCtx.globalAlpha = eased;
+    drawCover(targetCtx, images[nextIdx], 0.5);
+    targetCtx.restore();
+
+    return rawProgress >= 1 ? nextIdx : currentIdx;
+  }
+
   /* BUILD REVEAL MASK */
-  // Returns an offscreen canvas 
+  // Reuses persistent offscreen canvas
   
   function buildRevealMask() {
-    const off = document.createElement('canvas');
-    off.width  = W;
-    off.height = H;
-    const c   = off.getContext('2d');
-    c.clearRect(0, 0, W, H);
+    ctxMask.clearRect(0, 0, W, H);
 
-    if (trail.length === 0) return off;
+    if (trail.length === 0) return offMask;
+
+    const c = ctxMask;
 
     const now = Date.now();
 
@@ -267,7 +315,7 @@ const CROSSFADE_MS       = 800;       // smooth fade duration between photos
       c.fill();
     }
 
-    return off;
+    return offMask;
   }
 
   /* ─ EMBER GLOW*/
@@ -323,7 +371,8 @@ const CROSSFADE_MS       = 800;       // smooth fade duration between photos
       resize();
       if (W <= 0 || H <= 0) return;
     }
-    const now = Date.now();
+    const now     = Date.now();
+    const perfNow = performance.now();
 
     // Remove expired trail points
     trail = trail.filter(pt => now - pt.t < TRAIL_MAX_AGE);
@@ -338,18 +387,8 @@ const CROSSFADE_MS       = 800;       // smooth fade duration between photos
 
     ctx.clearRect(0, 0, W, H);
 
-    // Layer 1 — bottom image (with smooth crossfade during 1-minute rotation)
-    drawCover(ctx, botImages[currentBotIdx], 0.5);
-    if (nextBotIdx !== currentBotIdx) {
-      const progress = Math.min(1, (now - crossfadeStart) / CROSSFADE_MS);
-      ctx.save();
-      ctx.globalAlpha = progress;
-      drawCover(ctx, botImages[nextBotIdx], 0.5);
-      ctx.restore();
-      if (progress >= 1) {
-        currentBotIdx = nextBotIdx;
-      }
-    }
+    // Layer 1 — bottom image (smooth eased crossfade)
+    currentBotIdx = drawLayerWithFade(ctx, botImages, currentBotIdx, nextBotIdx, crossfadeStart, perfNow);
     ctx.fillStyle = 'rgba(6,4,10,0.30)';
     ctx.fillRect(0, 0, W, H);
 
@@ -359,28 +398,14 @@ const CROSSFADE_MS       = 800;       // smooth fade duration between photos
     }
 
     // Layer 3 — top image with snake trail erased out of it
-    //   a) Drawing top image onto an offscreen canvas (with smooth crossfade during rotation)
-    const offTop   = document.createElement('canvas');
-    offTop.width   = W;
-    offTop.height  = H;
-    const ctxTop   = offTop.getContext('2d');
-    drawCover(ctxTop, topImages[currentTopIdx], 0.5);
-    if (nextTopIdx !== currentTopIdx) {
-      const topProgress = Math.min(1, (now - topFadeStart) / CROSSFADE_MS);
-      ctxTop.save();
-      ctxTop.globalAlpha = topProgress;
-      drawCover(ctxTop, topImages[nextTopIdx], 0.5);
-      ctxTop.restore();
-      if (topProgress >= 1) {
-        currentTopIdx = nextTopIdx;
-      }
-    }
+    //   a) Draw top image onto reused offscreen canvas (smooth eased crossfade)
+    ctxTop.globalCompositeOperation = 'source-over';
+    ctxTop.clearRect(0, 0, W, H);
+    currentTopIdx = drawLayerWithFade(ctxTop, topImages, currentTopIdx, nextTopIdx, topFadeStart, perfNow);
 
-    //   b) Applied the snake mask using destination-out (punches holes in the top image)
-    const offMasked   = document.createElement('canvas');
-    offMasked.width   = W;
-    offMasked.height  = H;
-    const ctxMasked   = offMasked.getContext('2d');
+    //   b) Apply the snake mask using destination-out (punches holes in the top image)
+    ctxMasked.globalCompositeOperation = 'source-over';
+    ctxMasked.clearRect(0, 0, W, H);
     ctxMasked.drawImage(offTop, 0, 0);                         // start with full top image
     ctxMasked.globalCompositeOperation = 'destination-out';    // erase where mask is opaque
     ctxMasked.drawImage(buildRevealMask(), 0, 0);
