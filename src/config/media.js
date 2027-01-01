@@ -20,6 +20,23 @@ export const BOTTOM_IMAGES = [
   '/images/mine/stormy-sky-batsignal.jpg',
 ];
 
+/**
+ * Prefixes a public asset path with the active Vite base URL so images resolve
+ * both at root (`/`) and on GitHub Pages subpaths (e.g. `/THE-BATMAN/`).
+ * Falls back to `/` outside Vite (such as Node unit tests).
+ * @param {string} assetPath
+ * @param {string} [baseUrl]
+ * @returns {string}
+ */
+export function resolveAssetUrl(assetPath, baseUrl) {
+  const viteBase = typeof import.meta !== 'undefined' && import.meta.env
+    ? import.meta.env.BASE_URL
+    : undefined;
+  const rawBase = baseUrl || viteBase || '/';
+  const normalizedBase = rawBase.endsWith('/') ? rawBase : `${rawBase}/`;
+  return `${normalizedBase}${assetPath.replace(/^\/+/, '')}`;
+}
+
 export const ROTATION_CONFIG = {
   intervalMs: 60 * 1000,   // Auto-rotate both image layers every 60 seconds
   crossfadeMs: 6000,       // ~2.5s smooth fade out -> ~1.0s solid black -> ~2.5s smooth fade in

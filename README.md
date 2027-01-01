@@ -110,12 +110,22 @@ cp .env.example .env
 
 ## Deployment
 
-Because the app compiles to static assets in `dist/`, it can be deployed directly to any static host:
+### GitHub Pages (`TT-sumit/THE-BATMAN`)
+
+This repository includes `.github/workflows/deploy-pages.yml` configured with `VITE_BASE_PATH=/THE-BATMAN/`:
+
+1. Push your code to the **`main`** branch of your public `TT-sumit/THE-BATMAN` repository.
+2. On GitHub, open **Settings → Pages**.
+3. Under **Build and deployment → Source**, select **GitHub Actions**.
+4. Wait for the **Deploy to GitHub Pages** workflow to finish — your site will be live at:
+   `https://tt-sumit.github.io/THE-BATMAN/`
+
+### Other Static Hosts (Vercel, Netlify, Cloudflare Pages)
 
 1. Run `npm run check` to verify linting, tests, and build succeed.
-2. Deploy the generated `dist/` directory to GitHub Pages, Netlify, Vercel, or Cloudflare Pages.
+2. Deploy with:
    - **Build command:** `npm run build`
-   - **Output directory:** `dist`
+   - **Output directory:** `dist` (uses `/` as the default base path)
 
 ## Customization & Usage Examples
 

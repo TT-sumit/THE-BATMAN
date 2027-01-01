@@ -1,5 +1,6 @@
 import {
   BOTTOM_IMAGES,
+  resolveAssetUrl,
   ROTATION_CONFIG,
   TOP_IMAGES,
   TRAIL_CONFIG,
@@ -150,8 +151,9 @@ function initHeroCanvas() {
       }
     };
 
-    img.onerror = () => console.error(`Could not load image: ${src}`);
-    img.src = src;
+    const resolvedSrc = resolveAssetUrl(src);
+    img.onerror = () => console.error(`Could not load image: ${resolvedSrc}`);
+    img.src = resolvedSrc;
     list[idx] = img;
     return img;
   }

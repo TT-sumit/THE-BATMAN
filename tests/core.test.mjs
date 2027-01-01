@@ -2,7 +2,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { BOTTOM_IMAGES, ROTATION_CONFIG, TOP_IMAGES, TRAIL_CONFIG } from '../src/config/media.js';
+import {
+  BOTTOM_IMAGES,
+  resolveAssetUrl,
+  ROTATION_CONFIG,
+  TOP_IMAGES,
+  TRAIL_CONFIG,
+} from '../src/config/media.js';
 import {
   brightnessToOverlayAlpha,
   easeInOutSine,
@@ -35,6 +41,18 @@ test('all configured TOP_IMAGES and BOTTOM_IMAGES exist in public/', () => {
     const filePath = path.join(publicDir, imgPath.replace(/^\//, ''));
     assert.ok(fs.existsSync(filePath), `Missing image asset: ${filePath}`);
   }
+});
+
+test('resolveAssetUrl handles root and GitHub Pages subpath bases cleanly', () => {
+  assert.equal(resolveAssetUrl('/images/batman/batman-full-mask.jpg', '/'), '/images/batman/batman-full-mask.jpg');
+  assert.equal(
+    resolveAssetUrl('/images/batman/batman-full-mask.jpg', '/THE-BATMAN/'),
+    '/THE-BATMAN/images/batman/batman-full-mask.jpg'
+  );
+  assert.equal(
+    resolveAssetUrl('images/mine/dark-knight-rooftop.jpg', '/THE-BATMAN'),
+    '/THE-BATMAN/images/mine/dark-knight-rooftop.jpg'
+  );
 });
 
 test('buildShuffledDeck returns a full permutation and avoids repeating last index', () => {
