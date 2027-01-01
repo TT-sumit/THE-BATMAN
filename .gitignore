@@ -1,8 +1,36 @@
+# Dependencies
 node_modules/
-build/
+
+# Build & generated output
 dist/
+build/
+.next/
 coverage/
-.DS_Store
-*.log
-.env*
+.cache/
+*.tsbuildinfo
+
+# Environment files & secrets
+.env
+.env.*
 !.env.example
+
+# Platform & agent artifacts
+.aistudio/
+skills/
+tool-results/
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
+*.tmp
