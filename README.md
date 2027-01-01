@@ -1,5 +1,7 @@
 # THE BATMAN - Dark Knight
 
+**Live Demo:** [https://tt-sumit.github.io/THE-BATMAN/](https://tt-sumit.github.io/THE-BATMAN/)
+
 A cinematic Batman-themed landing page featuring an interactive HTML5 Canvas snake-trail reveal effect. Moving the cursor (or dragging on touch devices) carves smoothly through the masked foreground portrait to reveal a rotating hidden layer beneath, complete with an ember glow ring, custom crosshair reticle, balanced shuffle-bag rotation, and gamma-corrected slow fade-to-black transitions.
 
 ## Key Features
@@ -26,7 +28,8 @@ A cinematic Batman-themed landing page featuring an interactive HTML5 Canvas sna
 .
 ├── .github/
 │   └── workflows/
-│       └── ci.yml                  # Automated check, test, lint, and build workflow
+│       ├── ci.yml                  # Automated check, test, lint, and build workflow
+│       └── deploy-pages.yml        # Automated GitHub Pages build & deploy workflow
 ├── docs/
 │   └── ARCHITECTURE.md             # Technical design of canvas layers, decks, and fading
 ├── public/
@@ -58,9 +61,8 @@ A cinematic Batman-themed landing page featuring an interactive HTML5 Canvas sna
 ├── .env.example                    # Optional runtime environment variable placeholders
 ├── .gitignore                      # Git exclusion rules
 ├── bun.lock                        # Dependency lockfile
-├── CONTRIBUTING.md                 # Contribution guidelines
 ├── index.html                      # Application entry HTML and SEO/OpenGraph metadata
-├── LICENSE                         # MIT License
+├── LICENSE                         # Proprietary License (All Rights Reserved)
 ├── metadata.json                   # Workspace app metadata
 ├── package.json                    # Scripts and tooling dependencies
 ├── README.md                       # Project documentation
@@ -76,8 +78,8 @@ A cinematic Batman-themed landing page featuring an interactive HTML5 Canvas sna
 ## Installation
 
 ```bash
-git clone <your-repo-url>
-cd BATMAN
+git clone https://github.com/TT-sumit/THE-BATMAN.git
+cd THE-BATMAN
 npm install
 ```
 
@@ -176,5 +178,12 @@ export const TRAIL_CONFIG = {
 ## Documentation
 
 - [Architecture Overview](docs/ARCHITECTURE.md)
-- [Contributing Guidelines](CONTRIBUTING.md)
 - [License](LICENSE)
+
+## License & Rights
+
+**Copyright © 2027 TT-sumit. All Rights Reserved.**
+
+This project is proprietary. No permission is granted to copy, fork, modify, redistribute, or use any part of this repository or its original assets without prior written permission from the owner. See [LICENSE](LICENSE) for full terms.
+
+*Note: All references to Batman, Gotham, and Bruce Wayne belong to DC Comics / Warner Bros. Entertainment Inc.*

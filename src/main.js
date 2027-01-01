@@ -495,6 +495,10 @@ function initHeroCanvas() {
 
   window.addEventListener('mousemove', (e) => addPoint(e.clientX, e.clientY));
   document.body.addEventListener('mouseleave', () => { mouse = null; });
+  window.addEventListener('touchstart', (e) => {
+    const touch = e.touches[0];
+    if (touch) addPoint(touch.clientX, touch.clientY);
+  }, { passive: true });
   window.addEventListener('touchmove', (e) => {
     const touch = e.touches[0];
     if (touch) addPoint(touch.clientX, touch.clientY);
