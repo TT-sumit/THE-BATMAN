@@ -18,6 +18,11 @@ export const BOTTOM_IMAGES = [
   '/images/mine/gotham-motorcycle-rider.jpg',
   '/images/mine/walking-bat-shadow.jpg',
   '/images/mine/stormy-sky-batsignal.jpg',
+  '/images/mine/rooftop-ledge-lookup.jpg',
+  '/images/mine/batcycle-helmet-jacket.jpg',
+  '/images/mine/trenchcoat-adjusting-gloves.jpg',
+  '/images/mine/rainy-rooftop-crouch.jpg',
+  '/images/mine/armchair-suit-batpin.jpg',
 ];
 
 /**

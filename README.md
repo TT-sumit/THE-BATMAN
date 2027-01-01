@@ -11,7 +11,7 @@ A cinematic Batman-themed landing page featuring an interactive HTML5 Canvas sna
 - **Dual Balanced Shuffle Decks:** Top (mask) and bottom (reveal) image pools cycle independently using Fisher–Yates shuffle-bag decks persisted in `localStorage` so every image appears once per round with no back-to-back repeats across resets, both on refresh and on timer rotation.
 - **60-Second Auto-Rotation & Manual Trigger:** Both layers automatically swap every 60 seconds, or immediately when clicking **`ENTER THE DARK →`** or pressing **`Space`**.
 - **Perceptually Smooth Fade-to-Black:** 6-second gamma-corrected (sRGB 2.2) transition (~2.5s smooth dim, ~1s solid black swap, ~2.5s smooth reveal), plus a 3-second opening fade-in on page load.
-- **Optimized Asset Pipeline:** Active images load first with `fetchPriority="high"` and `img.decode()`; remaining images preload during idle time and are pre-baked into viewport-sized offscreen canvases for hitch-free rendering. All imagery is stored as progressive 1920×1080 JPEGs (~2.9 MB total).
+- **Optimized Asset Pipeline:** Active images load first with `fetchPriority="high"` and `img.decode()`; remaining images preload during idle time and are pre-baked into viewport-sized offscreen canvases for hitch-free rendering. All imagery is stored as progressive JPEGs (~4.1 MB total).
 - **Touch & Resize Support:** Handles desktop mouse, mobile touch (`touchmove`/`touchend`), and dynamic viewport resizing with zero-dimension canvas guards.
 
 ## Technology Stack
@@ -38,14 +38,19 @@ A cinematic Batman-themed landing page featuring an interactive HTML5 Canvas sna
 │       │   ├── batman-full-mask.jpg
 │       │   └── batman-open-cowl.jpg
 │       └── mine/                   # Hidden reveal portraits (bottom layer)
+│           ├── armchair-suit-batpin.jpg
 │           ├── armchair-turtleneck.jpg
+│           ├── batcycle-helmet-jacket.jpg
 │           ├── dark-knight-rooftop.jpg
 │           ├── gotham-motorcycle-rider.jpg
 │           ├── noir-trenchcoat-cowl.jpg
 │           ├── rain-trenchcoat-batpin.jpg
+│           ├── rainy-rooftop-crouch.jpg
+│           ├── rooftop-ledge-lookup.jpg
 │           ├── stormy-sky-batsignal.jpg
 │           ├── suit-adjusting-tie.jpg
 │           ├── suit-red-tie-glasses.jpg
+│           ├── trenchcoat-adjusting-gloves.jpg
 │           └── walking-bat-shadow.jpg
 ├── src/
 │   ├── config/
