@@ -23,6 +23,10 @@ export const BOTTOM_IMAGES = [
   '/images/mine/trenchcoat-adjusting-gloves.jpg',
   '/images/mine/rainy-rooftop-crouch.jpg',
   '/images/mine/armchair-suit-batpin.jpg',
+  '/images/mine/back-trenchcoat-holding-cowl.jpg',
+  '/images/mine/rainy-armor-sunglasses.jpg',
+  '/images/mine/rainy-armor-unmasked.jpg',
+  '/images/mine/rainy-suit-umbrella.jpg',
 ];
 
 /**
