@@ -1,20 +1,21 @@
 /* IMAGES HERE */
-const TOP_IMAGES = [            // Top layer (Batman mask)
-  "/images/batman/batman-full-mask.png",
+const TOP_IMAGES = [            // Top layers (Batman mask) — rotated every 1 minute
+  "/images/batman/batman-full-mask.jpg",
+  "/images/batman/batman-open-cowl.jpg",
 ];
 const BOTTOM_IMAGES = [         // Bottom layers (your portraits) — rotated every 1 minute
-  "/images/mine/suit-red-tie-glasses.png",
-  "/images/mine/suit-adjusting-tie.png",
-  "/images/mine/noir-trenchcoat-cowl.png",
-  "/images/mine/rain-trenchcoat-batpin.png",
-  "/images/mine/armchair-turtleneck.png",
-  "/images/mine/dark-knight-rooftop.png",
-  "/images/mine/gotham-motorcycle-rider.png",
-  "/images/mine/walking-bat-shadow.png",
-  "/images/mine/stormy-sky-batsignal.png",
+  "/images/mine/suit-red-tie-glasses.jpg",
+  "/images/mine/suit-adjusting-tie.jpg",
+  "/images/mine/noir-trenchcoat-cowl.jpg",
+  "/images/mine/rain-trenchcoat-batpin.jpg",
+  "/images/mine/armchair-turtleneck.jpg",
+  "/images/mine/dark-knight-rooftop.jpg",
+  "/images/mine/gotham-motorcycle-rider.jpg",
+  "/images/mine/walking-bat-shadow.jpg",
+  "/images/mine/stormy-sky-batsignal.jpg",
 ];
 const ROTATE_INTERVAL_MS = 60 * 1000; // 1 minute
-const CROSSFADE_MS       = 1600;      // smooth cinematic crossfade duration
+const CROSSFADE_MS       = 3000;      // full fog roll-in -> swap -> part & reveal duration
 
 
 (function () {
@@ -116,6 +117,8 @@ const CROSSFADE_MS       = 1600;      // smooth cinematic crossfade duration
   let currentTopIdx    = startTopIdx;
   let nextTopIdx       = startTopIdx;
   let topFadeStart     = 0;
+  let introFogStart    = 0;
+  let introFogClouds   = [];
 
   const startBotIdx    = drawNextBot();
   let currentBotIdx    = startBotIdx;
@@ -126,75 +129,237 @@ const CROSSFADE_MS       = 1600;      // smooth cinematic crossfade duration
     return -(Math.cos(Math.PI * t) - 1) / 2;
   }
 
-  function preloadImage(src, onFirstReady) {
+  /* VIEWPORT-SIZED IMAGE CACHES (eliminates 2688×1512 decode stalls & black frames) */
+  const topImages  = new Array(TOP_IMAGES.length).fill(null);
+  const botImages  = new Array(BOTTOM_IMAGES.length).fill(null);
+  const topCaches  = new Array(TOP_IMAGES.length).fill(null);
+  const botCaches  = new Array(BOTTOM_IMAGES.length).fill(null);
+  let cachesW = 0;
+  let cachesH = 0;
+  let bgPreloadStarted = false;
+
+  function bakeCache(img, targetW, targetH, fillBg) {
+    if (!img || !img.complete || img.naturalWidth === 0 || targetW <= 0 || targetH <= 0) {
+      return null;
+    }
+    const off = document.createElement('canvas');
+    off.width  = targetW;
+    off.height = targetH;
+    const c = off.getContext('2d');
+    if (fillBg) {
+      c.fillStyle = fillBg;
+      c.fillRect(0, 0, targetW, targetH);
+    }
+    drawCoverToSize(c, img, targetW, targetH, 0.5);
+    return off;
+  }
+
+  function rebuildAllCaches() {
+    if (W <= 0 || H <= 0) return;
+    if (cachesW === W && cachesH === H) return;
+    cachesW = W;
+    cachesH = H;
+    for (let i = 0; i < topImages.length; i++) {
+      if (isDecoded(topImages[i])) {
+        topCaches[i] = bakeCache(topImages[i], W, H, '#06060a');
+      }
+    }
+    for (let i = 0; i < botImages.length; i++) {
+      if (isDecoded(botImages[i])) {
+        botCaches[i] = bakeCache(botImages[i], W, H, null);
+      }
+    }
+  }
+
+  function isDecoded(img) {
+    return Boolean(img && img.complete && img.naturalWidth > 0 && img.dataset.decoded === '1');
+  }
+
+  function isCacheReady(caches, idx) {
+    return Boolean(caches[idx] && caches[idx].width > 0 && caches[idx].height > 0);
+  }
+
+  function loadSingleImage(list, caches, idx, src, fillBg, highPriority, onReady) {
+    if (list[idx]) return list[idx];
     const img = new Image();
     img.decoding = 'async';
+    if (highPriority && 'fetchPriority' in img) {
+      img.fetchPriority = 'high';
+    }
     img.dataset.decoded = '0';
     img.onload = () => {
-      const markReady = () => {
+      const finalize = () => {
         img.dataset.decoded = '1';
-        if (onFirstReady) onFirstReady();
+        if (W > 0 && H > 0) {
+          caches[idx] = bakeCache(img, W, H, fillBg);
+        }
+        if (onReady) onReady(img);
       };
       if (typeof img.decode === 'function') {
-        img.decode().then(markReady).catch(markReady);
+        img.decode().then(finalize).catch(finalize);
       } else {
-        markReady();
+        finalize();
       }
     };
     img.onerror = () => console.error('Could not load image: ' + src);
     img.src = src;
+    list[idx] = img;
     return img;
   }
 
-  const topImages = TOP_IMAGES.map((src, idx) =>
-    preloadImage(src, () => {
-      if (!topLoaded && idx === startTopIdx) {
-        topLoaded = true;
-        tryStart();
-      }
-    })
-  );
+  // Defer preloading the remaining ~30 MB of images until AFTER first paint
+  // so the active top & bottom images load immediately without competing bandwidth.
+  function startBackgroundPreload() {
+    if (bgPreloadStarted) return;
+    bgPreloadStarted = true;
+    const schedule = window.requestIdleCallback
+      ? (fn) => window.requestIdleCallback(fn, { timeout: 1500 })
+      : (fn) => setTimeout(fn, 250);
 
-  const botImages = BOTTOM_IMAGES.map((src, idx) =>
-    preloadImage(src, () => {
-      if (!botLoaded && idx === startBotIdx) {
-        botLoaded = true;
-        tryStart();
-      }
-    })
-  );
-
-  function isReady(img) {
-    return Boolean(img && img.complete && img.naturalWidth > 0 && img.dataset.decoded === '1');
+    schedule(() => {
+      TOP_IMAGES.forEach((src, idx) => {
+        if (idx !== startTopIdx) {
+          loadSingleImage(topImages, topCaches, idx, src, '#06060a', false);
+        }
+      });
+      BOTTOM_IMAGES.forEach((src, idx) => {
+        if (idx !== startBotIdx) {
+          loadSingleImage(botImages, botCaches, idx, src, null, false);
+        }
+      });
+    });
   }
 
+  // Prioritize the two active images first for instant display (no black screen)
+  loadSingleImage(topImages, topCaches, startTopIdx, TOP_IMAGES[startTopIdx], '#06060a', true, () => {
+    topLoaded = true;
+    tryStart();
+  });
+  loadSingleImage(botImages, botCaches, startBotIdx, BOTTOM_IMAGES[startBotIdx], null, true, () => {
+    botLoaded = true;
+    tryStart();
+  });
+
+  /* GOTHAM FOG SPRITES (pre-baked once for silky-smooth 60fps transitions) */
+  function createFogSprite(r, g, b, peakAlpha) {
+    const size = 256;
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    const gctx = c.getContext('2d');
+    const grad = gctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+    grad.addColorStop(0,    `rgba(${r},${g},${b},${peakAlpha})`);
+    grad.addColorStop(0.32, `rgba(${r},${g},${b},${peakAlpha * 0.72})`);
+    grad.addColorStop(0.65, `rgba(${r},${g},${b},${peakAlpha * 0.28})`);
+    grad.addColorStop(1,    `rgba(${r},${g},${b},0)`);
+    gctx.fillStyle = grad;
+    gctx.fillRect(0, 0, size, size);
+    return c;
+  }
+
+  const fogLightSprite = createFogSprite(18, 18, 22, 0.72);  // soft black shadow smoke
+  const fogDarkSprite  = createFogSprite(6, 6, 10, 0.88);    // deep obsidian black smoke
+  const fogEmberSprite = createFogSprite(36, 12, 12, 0.25);  // whisper of dark ember shadow
+
+  let topFogClouds = [];
+  let botFogClouds = [];
+
+  function spawnFogClouds(includeEmber) {
+    const clouds = [];
+    const total = 18;
+    for (let i = 0; i < total; i++) {
+      const fromLeft = i % 2 === 0;
+      const lane = i / (total - 1);
+      // Roll in from edges toward center, then drift onward past center as fog clears
+      const startX = fromLeft ? -0.35 + Math.random() * 0.25 : 1.10 + Math.random() * 0.25;
+      const midX   = 0.18 + Math.random() * 0.64;
+      const endX   = fromLeft ? 0.95 + Math.random() * 0.40  : -0.35 + Math.random() * 0.40;
+      const yBase  = 0.05 + lane * 0.90 + (Math.random() - 0.5) * 0.16;
+      const driftY = (Math.random() - 0.5) * 0.12;
+      const scale0 = 0.72 + Math.random() * 0.30;
+      const scale1 = 1.05 + Math.random() * 0.42;
+      let sprite = i % 3 === 0 ? fogDarkSprite : fogLightSprite;
+      if (includeEmber && (i === 5 || i === 11)) {
+        sprite = fogEmberSprite;
+      }
+      clouds.push({
+        sprite,
+        startX,
+        midX,
+        endX,
+        yBase,
+        driftY,
+        scale0,
+        scale1,
+        opacity: 0.78 + Math.random() * 0.22,
+      });
+    }
+    return clouds;
+  }
+
+  function triggerTopTransition() {
+    const now = performance.now();
+    if (TOP_IMAGES.length >= 2 && nextTopIdx === currentTopIdx) {
+      const candidateTop = drawNextTop(idx => isCacheReady(topCaches, idx));
+      if (candidateTop >= 0 && candidateTop !== currentTopIdx) {
+        nextTopIdx = candidateTop;
+        topFadeStart = now;
+        topFogClouds = spawnFogClouds(true);
+      }
+    }
+  }
+
+  function triggerBotTransition() {
+    const now = performance.now();
+    if (BOTTOM_IMAGES.length >= 2 && nextBotIdx === currentBotIdx) {
+      const candidateBot = drawNextBot(idx => isCacheReady(botCaches, idx));
+      if (candidateBot >= 0 && candidateBot !== currentBotIdx) {
+        nextBotIdx = candidateBot;
+        crossfadeStart = now;
+        botFogClouds = spawnFogClouds(false);
+      }
+    }
+  }
+
+  function triggerBothTransitions() {
+    triggerTopTransition();
+    triggerBotTransition();
+  }
+
+  // Click "ENTER THE DARK" or press Space to trigger the fog transition immediately
+  const enterBtn = document.querySelector('.btn-enter');
+  if (enterBtn) {
+    enterBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      triggerBothTransitions();
+    });
+  }
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Space' && e.target === document.body) {
+      e.preventDefault();
+      triggerBothTransitions();
+    }
+  });
+
   function scheduleRotation() {
-    if (topImages.length < 2 && botImages.length < 2) return;
-    setInterval(() => {
-      const now = performance.now();
-      if (topImages.length >= 2 && nextTopIdx === currentTopIdx) {
-        const candidateTop = drawNextTop(idx => isReady(topImages[idx]));
-        if (candidateTop >= 0 && candidateTop !== currentTopIdx) {
-          nextTopIdx = candidateTop;
-          topFadeStart = now;
-        }
-      }
-      if (botImages.length >= 2 && nextBotIdx === currentBotIdx) {
-        const candidateBot = drawNextBot(idx => isReady(botImages[idx]));
-        if (candidateBot >= 0 && candidateBot !== currentBotIdx) {
-          nextBotIdx = candidateBot;
-          crossfadeStart = now;
-        }
-      }
-    }, ROTATE_INTERVAL_MS);
+    if (TOP_IMAGES.length < 2 && BOTTOM_IMAGES.length < 2) return;
+    setInterval(triggerBothTransitions, ROTATE_INTERVAL_MS);
   }
 
   function tryStart() {
-    if (!started && topLoaded && botLoaded) {
+    // Start rendering as soon as the top image is ready — no waiting on bottom!
+    if (!started && (topLoaded || (topLoaded && botLoaded))) {
       started = true;
       resize();
+      rebuildAllCaches();
+      // Play a dramatic opening fog parting immediately on load/refresh
+      introFogClouds = spawnFogClouds(true);
+      introFogStart  = performance.now();
       scheduleRotation();
       loop();
+      canvas.classList.add('ready');
+      startBackgroundPreload();
+    } else if (started && botLoaded) {
+      rebuildAllCaches();
     }
   }
 
@@ -221,6 +386,7 @@ const CROSSFADE_MS       = 1600;      // smooth cinematic crossfade duration
     H = canvas.height = nextH;
     if (W > 0 && H > 0) {
       syncOffscreenSize(W, H);
+      rebuildAllCaches();
     }
   }
   window.addEventListener('resize', () => {
@@ -231,13 +397,12 @@ const CROSSFADE_MS       = 1600;      // smooth cinematic crossfade duration
   });
 
   /* COVER-FIT  */
-  
-  function drawCover(c, img, alignY = 0.5) {
-    if (!img || !img.complete || img.naturalWidth === 0 || img.naturalHeight === 0 || W <= 0 || H <= 0) {
+  function drawCoverToSize(c, img, targetW, targetH, alignY = 0.5) {
+    if (!img || !img.complete || img.naturalWidth === 0 || img.naturalHeight === 0 || targetW <= 0 || targetH <= 0) {
       return;
     }
     const ir = img.naturalWidth / img.naturalHeight;
-    const cr = W / H;
+    const cr = targetW / targetH;
     let sw, sh, sx, sy;
 
     if (ir > cr) {
@@ -254,23 +419,102 @@ const CROSSFADE_MS       = 1600;      // smooth cinematic crossfade duration
       sy = (img.naturalHeight - sh) * alignY;
     }
 
-    c.drawImage(img, sx, sy, sw, sh, 0, 0, W, H);
+    c.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
   }
 
-  /* SMOOTH CROSSFADE HELPER */
-  function drawLayerWithFade(targetCtx, images, currentIdx, nextIdx, fadeStart, perfNow) {
-    drawCover(targetCtx, images[currentIdx], 0.5);
-    if (nextIdx === currentIdx) return currentIdx;
+  /* FOG CURTAIN SWAP (old image -> dense fog completely covers -> new image emerges as fog parts) */
+  function drawLayerWithFade(targetCtx, caches, currentIdx, nextIdx, fadeStart, perfNow, enableZoom) {
+    const cur = caches[currentIdx];
+    const hasCur = Boolean(cur && cur.width > 0 && cur.height > 0);
+    const nxt = nextIdx !== currentIdx ? caches[nextIdx] : null;
+    const hasNxt = Boolean(nxt && nxt.width > 0 && nxt.height > 0);
+
+    if (!hasNxt) {
+      if (hasCur) targetCtx.drawImage(cur, 0, 0);
+      return currentIdx;
+    }
 
     const rawProgress = Math.min(1, Math.max(0, (perfNow - fadeStart) / CROSSFADE_MS));
-    const eased = easeInOutSine(rawProgress);
 
-    targetCtx.save();
-    targetCtx.globalAlpha = eased;
-    drawCover(targetCtx, images[nextIdx], 0.5);
-    targetCtx.restore();
+    // Cleanly show OLD image before midpoint (0..0.50), then NEW image after midpoint (0.50..1.0)
+    // while dense fog completely blankets the swap at 0.42..0.58!
+    if (rawProgress < 0.5) {
+      if (hasCur) {
+        if (enableZoom) {
+          const outT = easeInOutSine(rawProgress / 0.5);
+          const outScale = 1 + 0.02 * outT;
+          const dw = W * outScale;
+          const dh = H * outScale;
+          targetCtx.drawImage(cur, (W - dw) / 2, (H - dh) / 2, dw, dh);
+        } else {
+          targetCtx.drawImage(cur, 0, 0);
+        }
+      }
+    } else {
+      if (enableZoom) {
+        const inT = easeInOutSine((rawProgress - 0.5) / 0.5);
+        const inScale = 1.035 - 0.035 * inT;
+        const dw = W * inScale;
+        const dh = H * inScale;
+        targetCtx.drawImage(nxt, (W - dw) / 2, (H - dh) / 2, dw, dh);
+      } else {
+        targetCtx.drawImage(nxt, 0, 0);
+      }
+    }
 
     return rawProgress >= 1 ? nextIdx : currentIdx;
+  }
+
+  /* DENSE ROLLING FOG CURTAIN (appears thick -> blankets image -> parts & vanishes) */
+  function drawFogTransition(targetCtx, fadeStart, perfNow, clouds) {
+    const rawProgress = Math.min(1, Math.max(0, (perfNow - fadeStart) / CROSSFADE_MS));
+    if (rawProgress <= 0 || rawProgress >= 1) return;
+
+    // Density envelope:
+    //   0.00 -> 0.40 : fog rolls in thick
+    //   0.40 -> 0.60 : dense full-screen fog holds cleanly while image swaps underneath
+    //   0.60 -> 1.00 : fog drifts apart & vanishes, revealing the new image
+    let density = 1;
+    if (rawProgress < 0.40) {
+      density = easeInOutSine(rawProgress / 0.40);
+    } else if (rawProgress > 0.60) {
+      density = 1 - easeInOutSine((rawProgress - 0.60) / 0.40);
+    }
+
+    const maxDim = Math.max(W, H);
+
+    targetCtx.save();
+
+    // Base smoke bank (deep Gotham black matching --ink #06060a)
+    const veilGrad = targetCtx.createRadialGradient(
+      W * 0.5, H * 0.46, maxDim * 0.04,
+      W * 0.5, H * 0.5,  maxDim * 0.78
+    );
+    veilGrad.addColorStop(0,    `rgba(14, 14, 18, ${0.96 * density})`);
+    veilGrad.addColorStop(0.50, `rgba(8, 8, 12, ${0.98 * density})`);
+    veilGrad.addColorStop(1,    `rgba(4, 4, 8, ${0.99 * density})`);
+    targetCtx.fillStyle = veilGrad;
+    targetCtx.fillRect(0, 0, W, H);
+
+    // Thick billowing grey smoke clouds rolling in to center, swirling, then parting away
+    for (let i = 0; i < clouds.length; i++) {
+      const c = clouds[i];
+      let cx;
+      if (rawProgress < 0.5) {
+        const t = easeInOutSine(rawProgress / 0.5);
+        cx = (c.startX + (c.midX - c.startX) * t) * W;
+      } else {
+        const t = easeInOutSine((rawProgress - 0.5) / 0.5);
+        cx = (c.midX + (c.endX - c.midX) * t) * W;
+      }
+      const cy = (c.yBase + c.driftY * rawProgress) * H;
+      const size = maxDim * (c.scale0 + (c.scale1 - c.scale0) * Math.sin(rawProgress * Math.PI));
+
+      targetCtx.globalAlpha = Math.min(0.65, density * c.opacity * 0.65);
+      targetCtx.drawImage(c.sprite, cx - size / 2, cy - size / 2, size, size);
+    }
+
+    targetCtx.restore();
   }
 
   /* BUILD REVEAL MASK */
@@ -371,6 +615,10 @@ const CROSSFADE_MS       = 1600;      // smooth cinematic crossfade duration
       resize();
       if (W <= 0 || H <= 0) return;
     }
+    if (!isCacheReady(topCaches, currentTopIdx)) {
+      rebuildAllCaches();
+      if (!isCacheReady(topCaches, currentTopIdx)) return;
+    }
     const now     = Date.now();
     const perfNow = performance.now();
 
@@ -385,32 +633,60 @@ const CROSSFADE_MS       = 1600;      // smooth cinematic crossfade duration
       globalAlpha = Math.min(1, globalAlpha + 0.12);
     }
 
+    const botReady = isCacheReady(botCaches, currentBotIdx);
+
     ctx.clearRect(0, 0, W, H);
 
-    // Layer 1 — bottom image (smooth eased crossfade)
-    currentBotIdx = drawLayerWithFade(ctx, botImages, currentBotIdx, nextBotIdx, crossfadeStart, perfNow);
-    ctx.fillStyle = 'rgba(6,4,10,0.30)';
-    ctx.fillRect(0, 0, W, H);
+    // Layer 1 — bottom image (cinematic fog transition)
+    if (botReady) {
+      const wasBotFading = nextBotIdx !== currentBotIdx;
+      currentBotIdx = drawLayerWithFade(ctx, botCaches, currentBotIdx, nextBotIdx, crossfadeStart, perfNow, true);
+      if (wasBotFading) {
+        drawFogTransition(ctx, crossfadeStart, perfNow, botFogClouds);
+      }
+      ctx.fillStyle = 'rgba(6,4,10,0.30)';
+      ctx.fillRect(0, 0, W, H);
+    }
 
     // Layer 2 — ember glow beneath the top image
-    if (mouse && globalAlpha > 0.01) {
+    if (botReady && mouse && globalAlpha > 0.01) {
       drawEmberGlow(mouse.x, mouse.y, globalAlpha);
     }
 
     // Layer 3 — top image with snake trail erased out of it
-    //   a) Draw top image onto reused offscreen canvas (smooth eased crossfade)
+    //   a) Draw top image onto reused offscreen canvas (swaps cleanly behind the fog midpoint)
+    const wasTopFading = nextTopIdx !== currentTopIdx;
     ctxTop.globalCompositeOperation = 'source-over';
-    ctxTop.clearRect(0, 0, W, H);
-    currentTopIdx = drawLayerWithFade(ctxTop, topImages, currentTopIdx, nextTopIdx, topFadeStart, perfNow);
+    currentTopIdx = drawLayerWithFade(ctxTop, topCaches, currentTopIdx, nextTopIdx, topFadeStart, perfNow, true);
 
-    //   b) Apply the snake mask using destination-out (punches holes in the top image)
-    ctxMasked.globalCompositeOperation = 'source-over';
-    ctxMasked.clearRect(0, 0, W, H);
-    ctxMasked.drawImage(offTop, 0, 0);                         // start with full top image
-    ctxMasked.globalCompositeOperation = 'destination-out';    // erase where mask is opaque
-    ctxMasked.drawImage(buildRevealMask(), 0, 0);
+    //   b) Only punch trail holes once bottom image is ready (never punch through to black)
+    if (botReady && trail.length > 0 && globalAlpha > 0.01) {
+      ctxMasked.globalCompositeOperation = 'source-over';
+      ctxMasked.clearRect(0, 0, W, H);
+      ctxMasked.drawImage(offTop, 0, 0);                         // start with full top image
+      ctxMasked.globalCompositeOperation = 'destination-out';    // erase where mask is opaque
+      ctxMasked.drawImage(buildRevealMask(), 0, 0);
+      ctx.drawImage(offMasked, 0, 0);
+    } else {
+      ctx.drawImage(offTop, 0, 0);
+    }
 
-    ctx.drawImage(offMasked, 0, 0);
+    // Layer 3.5 — full-screen rolling fog curtain over top image & cutout during swaps
+    if (wasTopFading) {
+      drawFogTransition(ctx, topFadeStart, perfNow, topFogClouds);
+    }
+
+    // Dramatic opening fog parting (runs once on page load/refresh: 1.8s)
+    if (introFogStart > 0) {
+      const introElapsed = perfNow - introFogStart;
+      const introDuration = 1800;
+      if (introElapsed < introDuration) {
+        const fakeStart = perfNow - (0.55 + (introElapsed / introDuration) * 0.45) * CROSSFADE_MS;
+        drawFogTransition(ctx, fakeStart, perfNow, introFogClouds);
+      } else {
+        introFogStart = 0;
+      }
+    }
 
     // Layer 4 — custom cursor reticle on top of everything
     if (mouse && globalAlpha > 0.01) {
